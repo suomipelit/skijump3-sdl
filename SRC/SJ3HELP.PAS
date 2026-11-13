@@ -123,8 +123,7 @@ procedure clearchs;
 procedure waitforkey;
 {var ch : char; }
 begin
- putsaa;
- SDLPort.WaitForKeyPress(ch,ch2);
+ repeat Wait(1) until Crt.KeyPressed;
 end;
 
 Function waitforkey2:boolean;
