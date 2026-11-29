@@ -340,8 +340,8 @@ begin
 
 end;
 
-{function givech(xx,yy:integer;bkcolor:byte):char;}
-procedure givech(xx,yy:integer;bkcolor:byte;var tempch,tempch2:char);
+{function givekey(xx,yy:integer;bkcolor:byte):char;}
+procedure givekey(xx,yy:integer;bkcolor:byte;var tempch,tempch2:char);
 var run : integer;
     col : byte;
 
@@ -366,21 +366,81 @@ begin
   fillbox(xx,yy+6,xx+4,yy+6,bkcolor);
   writefont(xx,yy,tempch);
 
+{ givekey:=ch; }
+
+end;
+
+{function givech(xx,yy:integer;bkcolor:byte):char;}
+procedure givech(xx,yy:integer;bkcolor:byte;var tempch,tempch2:char);
+var run : integer;
+    col : byte;
+
+begin
+
+ run:=0;
+
+ repeat
+
+  inc(run); if (run>20) then run:=0;
+
+  col:=240;
+  if (run>10) then col:=bkcolor;
+
+  fillbox(xx,yy+6,xx+4,yy+6,col);
+  DrawScreen;
+
+  sdlport.GetTextInput(tempch,tempch2);
+
+ until ((tempch<>#0) or (tempch2<>#0));
+
+  fillbox(xx,yy+6,xx+4,yy+6,bkcolor);
+  writefont(xx,yy,tempch);
+
 { givech:=ch; }
 
 end;
 
 
 
-{function getch(xx,yy:integer;bkcolor:byte):char;}
-procedure getch(xx,yy:integer;bkcolor:byte;var tempch,tempch2:char);
+{function getkey(xx,yy:integer;bkcolor:byte):char;}
+procedure getkey(xx,yy:integer;bkcolor:byte;var tempch,tempch2:char);
+var x, y, w, h : integer;
 begin
 
-  fillbox(xx-2,yy-2,xx+6,yy+8,bkcolor);
+   x:=xx-2;
+   y:=yy-2;
+   w:=2+4+2;
+   h:=2+6+2;
+
+   fillbox(x, y, x+w, y+h, bkcolor);
+
+   givekey(xx,yy,bkcolor,tempch,tempch2);
+
+   DrawScreen;
+
+{  getkey:=ch; }
+
+end;
+
+{function getch(xx,yy:integer;bkcolor:byte):char;}
+procedure getch(xx,yy:integer;bkcolor:byte;var tempch,tempch2:char);
+var x, y, w, h : integer;
+begin
+
+   x:=xx-2;
+   y:=yy-2;
+   w:=2+4+2;
+   h:=2+6+2;
+   sdlport.SetTextInputRect(x, y, w, h);
+   sdlport.StartTextInput;
+
+   fillbox(x, y, x+w, y+h, bkcolor);
 
    givech(xx,yy,bkcolor,tempch,tempch2);
 
    DrawScreen;
+
+   sdlport.StopTextInput;
 
 {  getch:=ch; }
 
@@ -388,40 +448,64 @@ end;
 
 
 function getstr(xx,yy,maxlength:integer;oldstr:string;bkcolor:byte):string;
-var newstr : string;
+var tmpstr, newstr, newstrBeforeCursor : string;
     out : boolean;
-    cx : integer;
+    cx, cpos : integer;
 {    tempch, tempch2 : char; }
+    x, y, w, h : integer;
 begin
+
+ x:=xx-2;
+ y:=yy-2;
+ w:=2+maxlength+2;
+ h:=2+5+2;
+ sdlport.SetTextInputRect(x, y, w, h);
+ sdlport.StartTextInput;
 
  out:=false;
 
  newstr:=oldstr;
+ cpos:=length(newstr)+1;
 
   repeat
 
-   cx:=fontlen(newstr);
+   newstrBeforeCursor:=copy(newstr,1,cpos-1);
+   cx:=fontlen(newstrBeforeCursor);
 
-   fillbox(xx-2,yy-2,xx+maxlength+2,yy+7,bkcolor);
+   fillbox(x, y, x+w, y+h, bkcolor);
    writefont(xx,yy,newstr);
 
    DrawScreen;
 
+   sdlport.SetTextInputRect(xx+cx, y, w-(xx-x)-cx, h);
    givech(xx+cx,yy,bkcolor,ch,ch2);
-
-   if (ch2=#83) then delete(newstr,1,length(newstr));
 
    case ch of
 
-   #8 : delete(newstr,length(newstr),1);
+   #0 :
+     case ch2 of
+     #83: if (cpos<=length(newstr)) then delete(newstr,cpos,1);
+     #75: if (cpos>1) then dec(cpos,1);
+     #77: if (cpos<=length(newstr)) then inc(cpos,1);
+     #71: cpos:=1;
+     #79: cpos:=length(newstr)+1;
+     end;
+
+   #8 : if (cpos>1) then begin delete(newstr,cpos-1,1); dec(cpos,1); end;
 
    #13,#27 : out:=true;
 {
-   #32..#254 : if (cx+7 < maxlength) then newstr:=newstr+tempch; }
+   #32..#254 : if (fontlen(newstr)+7 < maxlength) then newstr:=newstr+tempch; }
 
 {   '0'..'9','A'..'Z','','Ž','™',
    'a'..'z','†','„','”','.',',','#','!','(',')','-', }
-   #32..#254 : if (cx+7 < maxlength) and (fontlen(ch)>0) then newstr:=newstr+ch;
+   #32..#254 :
+     if (fontlen(ch)>0) then
+     begin
+       tmpstr:=newstr;
+       insert(ch,tmpstr,cpos);
+       if (fontlen(tmpstr) <= maxlength) then begin newstr:=tmpstr; inc(cpos,1); end;
+     end;
 
    end; { case }
 
@@ -429,6 +513,7 @@ begin
 
  if (ch=#27) then newstr:=oldstr;
 
+ sdlport.StopTextInput;
  getstr:=newstr;
 
 
@@ -437,40 +522,64 @@ end;
 
 
 function getstr2(xx,yy,maxchars:integer;oldstr:string;bkcolor:byte):string;
-var newstr : string;
+var tmpstr, newstr, newstrBeforeCursor : string;
     out : boolean;
-    cx : integer;
+    cx, cpos : integer;
 {    tempch, tempch2 : char; }
+    x, y, w, h : integer;
 begin
+
+ x:=xx-2;
+ y:=yy-2;
+ w:=2+(maxchars*7)+2;
+ h:=2+6+2;
+ sdlport.SetTextInputRect(x, y, w, h);
+ sdlport.StartTextInput;
 
  out:=false;
 
  newstr:=oldstr;
+ cpos:=length(newstr)+1;
 
   repeat
 
-   cx:=fontlen(newstr);
+   newstrBeforeCursor:=copy(newstr,1,cpos-1);
+   cx:=fontlen(newstrBeforeCursor);
 
-   fillbox(xx-2,yy-2,xx+(maxchars*7)+2,yy+8,bkcolor);
+   fillbox(x, y, x+w, y+h, bkcolor);
    writefont(xx,yy,newstr);
 
    DrawScreen;
 
+   sdlport.SetTextInputRect(xx+cx, y, w-(xx-x)-cx, h);
    givech(xx+cx,yy,bkcolor,ch,ch2);
-
-   if (ch2=#83) then delete(newstr,1,length(newstr));
 
    case ch of
 
-   #8 : delete(newstr,length(newstr),1);
+   #0 :
+     case ch2 of
+     #83: if (cpos<=length(newstr)) then delete(newstr,cpos,1);
+     #75: if (cpos>1) then dec(cpos,1);
+     #77: if (cpos<=length(newstr)) then inc(cpos,1);
+     #71: cpos:=1;
+     #79: cpos:=length(newstr)+1;
+     end;
+
+   #8 : if (cpos>1) then begin delete(newstr,cpos-1,1); dec(cpos,1); end;
 
    #13,#27 : out:=true;
 {
-   #32..#254 : if (cx+7 < maxlength) then newstr:=newstr+tempch; }
+   #32..#254 : if (length(newstr) < maxchars) then newstr:=newstr+tempch; }
 
 {   '0'..'9','A'..'Z','','Ž','™',
    'a'..'z','†','„','”','.',',','#','!','(',')','-', }
-   #32..#254 : if (length(newstr) < maxchars) and (fontlen(ch)>0) then newstr:=newstr+ch;
+   #32..#254 :
+     if (fontlen(ch)>0) then
+     begin
+       tmpstr:=newstr;
+       insert(ch,tmpstr,cpos);
+       if (length(tmpstr) <= maxchars) then begin newstr:=tmpstr; inc(cpos,1); end;
+     end;
 
    end; { case }
 
@@ -478,6 +587,7 @@ begin
 
  if (ch=#27) then newstr:='ÿ';
 
+ sdlport.StopTextInput;
  getstr2:=newstr;
 
 
@@ -2023,7 +2133,7 @@ begin
             fillbox(180,y-2,319,y+7,243);
             fillarea(180,y-2,319,y+7,63);
 
-            getch(185,y,245,tch.A,tch.B);
+            getkey(185,y,245,tch.A,tch.B);
             tch.A:=upcase(tch.A);
 
             str2:=keyname(kword(tch.A,tch.B));
@@ -2592,7 +2702,7 @@ begin
 
  ewritefont(xx,yy,lstr(15));
 
- getch(xx+1,yy,243,ch,ch2);
+ getkey(xx+1,yy,243,ch,ch2);
 
   if (ch=#0) and (ch2=#68) then begin tempboole:=true; ch:=#27; end;
 
